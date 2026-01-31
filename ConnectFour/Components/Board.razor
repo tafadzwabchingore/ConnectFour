@@ -1,0 +1,155 @@
+@inject GameState State
+@using System.Drawing
+
+<HeadContent>
+    <style>
+        :root {
+            --board-bg: @ColorTranslator.ToHtml(BoardColor);
+            --player1: @ColorTranslator.ToHtml(Player1Color);
+            --player2: @ColorTranslator.ToHtml(Player2Color);
+        }
+        .scoreboard {
+            margin-bottom: 1rem;
+            padding: 10px;
+            background-color: #f8f9fa;
+            border-radius: 4px;
+            border: 1px solid #dee2e6;
+        }
+    </style>
+</HeadContent>
+
+<nav>
+    @for (byte i = 0; i < 7; i++)
+    {
+        var col = i;
+        <span title="Click to play a piece" @onclick="() => PlayPiece(col)">🔽</span>
+    }
+</nav>
+
+<article>
+    <div class="scoreboard">
+        <span>Player 1 Streak: <strong>@player1Streak</strong></span> | 
+        <span>Player 2 Streak: <strong>@player2Streak</strong></span>
+    </div>
+
+    @if (!string.IsNullOrEmpty(winnerMessage))
+    {
+        <div class="alert-success">
+            <strong>@winnerMessage</strong>
+            <button @onclick="ResetGame">Reset the game</button>
+        </div>
+    }
+    else
+    {
+        <span class="alert-info">@CurrentTurn</span>
+    }
+
+    <br />
+    <span class="alert-danger">@errorMessage</span>
+</article>
+
+<div>
+    <div class="board">
+        @for (var i = 0; i < 42; i++)
+        {
+            <span class="container">
+                <span></span>
+            </span>
+        }
+    </div>
+
+    @for (var i = 0; i < 42; i++)
+    {
+        <span class="@pieces[i]"></span>
+    }
+</div>
+
+@code {
+    private string[] pieces = new string[42];
+    private string winnerMessage = string.Empty;
+    private string errorMessage = string.Empty;
+
+    // Track consecutive wins
+    private int player1Streak = 0;
+    private int player2Streak = 0;
+
+    private string CurrentTurn =>
+        string.IsNullOrEmpty(winnerMessage)
+            ? $"Player {State.PlayerTurn}'s Turn"
+            : "Game Over";
+
+    [Parameter]
+    public Color BoardColor { get; set; } = ColorTranslator.FromHtml("yellow");
+
+    [Parameter]
+    public Color Player1Color { get; set; } = ColorTranslator.FromHtml("red");
+
+    [Parameter]
+    public Color Player2Color { get; set; } = ColorTranslator.FromHtml("blue");
+
+    protected override void OnInitialized()
+    {
+        State.ResetBoard();
+    }
+
+    private void PlayPiece(byte col)
+    {
+        errorMessage = string.Empty;
+
+        if (!string.IsNullOrEmpty(winnerMessage))
+            return;
+
+        try
+        {
+            var player = State.PlayerTurn;
+            var turn = State.CurrentTurn;
+            var landingRow = State.PlayPiece(col);
+
+            pieces[turn] = $"player{player} col{col} drop{landingRow}";
+
+            var winState = State.CheckForWin();
+            if (winState != default)
+            {
+                UpdateWinStreaks(winState);
+            }
+        }
+        catch (ArgumentException ex)
+        {
+            errorMessage = ex.Message;
+        }
+
+        StateHasChanged(); 
+    }
+
+    private void UpdateWinStreaks(GameState.WinState winState)
+    {
+        if (winState == GameState.WinState.Player1_Wins)
+        {
+            winnerMessage = "Player 1 Wins!";
+            player1Streak++;
+            player2Streak = 0; // Reset opponent streak
+        }
+        else if (winState == GameState.WinState.Player2_Wins)
+        {
+            winnerMessage = "Player 2 Wins!";
+            player2Streak++;
+            player1Streak = 0; // Reset opponent streak
+        }
+        else if (winState == GameState.WinState.Tie)
+        {
+            winnerMessage = "It's a tie!";
+            // Usually, a tie breaks both streaks
+            player1Streak = 0;
+            player2Streak = 0;
+        }
+    }
+
+    private void ResetGame()
+    {
+        pieces = new string[42];
+        winnerMessage = string.Empty;
+        errorMessage = string.Empty;
+        State.ResetBoard();
+        StateHasChanged(); 
+    }
+}
